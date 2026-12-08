@@ -60,6 +60,7 @@ config firewall address
     next
     edit "interface-subnet"
         set type interface-subnet
+        set subnet 2.2.2.0 255.255.255.0
         set interface "port1"
     next
     edit "mac"

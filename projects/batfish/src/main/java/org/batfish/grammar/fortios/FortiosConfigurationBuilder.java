@@ -2968,6 +2968,7 @@ public final class FortiosConfigurationBuilder extends FortiosParserBaseListener
     }
     switch (a.getTypeEffective()) {
       case IPMASK:
+      case INTERFACE_SUBNET:
         Ip subnetMask = a.getTypeSpecificFields().getIp2Effective();
         if (!subnetMask.isValidNetmask1sLeading()) {
           return String.format("%s is not a valid subnet mask", subnetMask);
@@ -2985,8 +2986,8 @@ public final class FortiosConfigurationBuilder extends FortiosParserBaseListener
         }
         return null;
       case WILDCARD: // Any IPs are valid for wildcard
-      case INTERFACE_SUBNET: // All cases from here on are unsupported
-      case DYNAMIC:
+        return null;
+      case DYNAMIC: // All cases from here on are unsupported
       case FQDN:
       case GEOGRAPHY:
       case MAC:
