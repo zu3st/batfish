@@ -38,6 +38,7 @@ import org.batfish.datamodel.IpAccessList;
 import org.batfish.datamodel.IpSpace;
 import org.batfish.datamodel.LineAction;
 import org.batfish.datamodel.TcpFlags;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.collections.NodeInterfacePair;
 import org.batfish.datamodel.flow.EnterInputIfaceStep;
 import org.batfish.datamodel.flow.EnterInputIfaceStep.EnterInputIfaceStepDetail;
@@ -140,17 +141,22 @@ public final class TracerouteUtils {
       Map<String, IpAccessList> aclDefinitions,
       Map<String, IpSpace> namedIpSpaces,
       boolean ignoreFilters) {
-    if (ignoreFilters) {
-      return new FilterStep(
-          new FilterStepDetail(filter.getName(), filterType, inInterfaceName, currentFlow),
-          StepAction.PERMITTED);
+    StepAction action = StepAction.PERMITTED;
+    TraceElement traceElement = null;
+    // check filter
+    if (!ignoreFilters) {
+      FilterResult filterResult =
+          filter.filter(currentFlow, inInterfaceName, aclDefinitions, namedIpSpaces);
+      if (filterResult.getAction() == LineAction.DENY) {
+        action = StepAction.DENIED;
+      }
+      traceElement = filterResult.getTraceElement();
     }
-    FilterResult result =
-        filter.filter(currentFlow, inInterfaceName, aclDefinitions, namedIpSpaces);
+
     return new FilterStep(
         new FilterStepDetail(
-            filter.getName(), filterType, inInterfaceName, currentFlow, result.getTraceElement()),
-        result.getAction() == LineAction.DENY ? StepAction.DENIED : StepAction.PERMITTED);
+            filter.getName(), filterType, inInterfaceName, currentFlow, traceElement),
+        action);
   }
 
   /**
