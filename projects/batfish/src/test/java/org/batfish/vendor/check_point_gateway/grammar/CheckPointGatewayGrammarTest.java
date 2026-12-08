@@ -96,9 +96,13 @@ import org.batfish.datamodel.InterfaceType;
 import org.batfish.datamodel.Ip;
 import org.batfish.datamodel.IpProtocol;
 import org.batfish.datamodel.Prefix;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.Vrf;
 import org.batfish.datamodel.VrrpGroup;
+import org.batfish.datamodel.acl.AclTracer;
 import org.batfish.datamodel.answers.ConvertConfigurationAnswerElement;
+import org.batfish.datamodel.flow.FilterStep;
+import org.batfish.datamodel.flow.Trace;
 import org.batfish.datamodel.packet_policy.Action;
 import org.batfish.datamodel.packet_policy.Drop;
 import org.batfish.datamodel.packet_policy.FibLookup;
@@ -108,6 +112,7 @@ import org.batfish.datamodel.packet_policy.PacketPolicyEvaluator;
 import org.batfish.datamodel.route.nh.NextHopDiscard;
 import org.batfish.datamodel.route.nh.NextHopInterface;
 import org.batfish.datamodel.route.nh.NextHopIp;
+import org.batfish.datamodel.trace.TraceTree;
 import org.batfish.grammar.silent_syntax.SilentSyntaxCollection;
 import org.batfish.main.Batfish;
 import org.batfish.main.BatfishTestUtils;
@@ -130,6 +135,7 @@ import org.batfish.vendor.check_point_gateway.representation.StaticRoute;
 import org.batfish.vendor.check_point_management.AccessLayer;
 import org.batfish.vendor.check_point_management.AccessRule;
 import org.batfish.vendor.check_point_management.AccessRuleOrSection;
+import org.batfish.vendor.check_point_management.AccessSection;
 import org.batfish.vendor.check_point_management.AllInstallationTargets;
 import org.batfish.vendor.check_point_management.CheckpointManagementConfiguration;
 import org.batfish.vendor.check_point_management.CpmiAnyObject;
@@ -1144,19 +1150,25 @@ class CheckPointGatewayGrammarTest {
             .build();
     ImmutableList<AccessRuleOrSection> rulebase =
         ImmutableList.of(
-            AccessRule.testBuilder(cpmiAnyUid)
-                .setAction(acceptUid)
-                .setDestination(ImmutableList.of(net2Uid))
-                .setSource(ImmutableList.of(net1Uid))
-                .setInstallOn(ImmutableList.of(policyTargetsUid))
-                .setUid(Uid.of("100"))
-                .setName("acceptNet1ToNet2")
-                .build(),
+            new AccessSection(
+                "section",
+                ImmutableList.of(
+                    AccessRule.testBuilder(cpmiAnyUid)
+                        .setAction(acceptUid)
+                        .setDestination(ImmutableList.of(net2Uid))
+                        .setSource(ImmutableList.of(net1Uid))
+                        .setInstallOn(ImmutableList.of(policyTargetsUid))
+                        .setRuleNumber(5)
+                        .setUid(Uid.of("100"))
+                        .setName("sharedName")
+                        .build()),
+                Uid.of("section-uid")),
             AccessRule.testBuilder(cpmiAnyUid)
                 .setAction(dropUid)
                 .setInstallOn(ImmutableList.of(policyTargetsUid))
+                .setRuleNumber(6)
                 .setUid(Uid.of("101"))
-                .setName("dropAll")
+                .setName("sharedName")
                 .build());
 
     AccessLayer accessLayer = new AccessLayer(objs, rulebase, Uid.of("uid-al"), "accessLayerFoo");
@@ -1190,7 +1202,8 @@ class CheckPointGatewayGrammarTest {
                 Uid.of("1")));
 
     CheckpointManagementConfiguration mgmt = toCheckpointMgmtConfig(gateways, packages, domainObjs);
-    Map<String, Configuration> configs = parseTextConfigs(mgmt, "access_rules");
+    Batfish batfish = getBatfishForConfigurationNames(mgmt, "access_rules");
+    Map<String, Configuration> configs = batfish.loadConfigurations(batfish.getSnapshot());
     Configuration c = configs.get("access_rules");
 
     // eth1 to eth2
@@ -1212,6 +1225,43 @@ class CheckPointGatewayGrammarTest {
     assertThat(c, hasInterface("eth2", hasIncomingFilter(rejects(denied, "eth1", c))));
     assertThat(c, hasInterface("eth3", hasIncomingFilter(accepts(permitted, "eth1", c))));
     assertThat(c, hasInterface("eth3", hasIncomingFilter(rejects(denied, "eth1", c))));
+
+    batfish.computeDataPlane(batfish.getSnapshot());
+    Map<Flow, TraceElement> expectedTraces =
+        ImmutableMap.of(
+            permitted,
+            TraceElement.of(
+                "Matched Check Point access rule 5 'sharedName' (rule UID 100, layer UID uid-al)"),
+            denied,
+            TraceElement.of(
+                "Matched Check Point access rule 6 'sharedName' (rule UID 101, layer UID uid-al)"));
+    expectedTraces.forEach((flow, expected) -> {
+      List<TraceTree> aclTrace =
+          AclTracer.trace(
+              c.getIpAccessLists().get(INTERFACE_ACL_NAME),
+              flow,
+              "eth1",
+              c.getIpAccessLists(),
+              c.getIpSpaces(),
+              c.getIpSpaceMetadata());
+      assertThat(getOnlyElement(aclTrace).getTraceElement(), equalTo(expected));
+
+      Flow ingressFlow =
+          flow.toBuilder().setIngressNode("access_rules").setIngressInterface("eth1").build();
+      Trace trace =
+          getOnlyElement(
+              batfish
+                  .getTracerouteEngine(batfish.getSnapshot())
+                  .computeTraces(ImmutableSet.of(ingressFlow), false)
+                  .get(ingressFlow));
+      assertThat(
+          trace.getHops().getFirst().getSteps().stream()
+              .filter(FilterStep.class::isInstance)
+              .map(FilterStep.class::cast)
+              .map(step -> step.getDetail().getTraceElement())
+              .collect(ImmutableList.toImmutableList()),
+          contains(expected));
+    });
   }
 
   /**
@@ -1661,6 +1711,15 @@ class CheckPointGatewayGrammarTest {
           assertThat(eth1PolicyResult.getFinalFlow(), equalTo(expectedFlow));
           assertThat(eth0PolicyResult.getAction(), equalTo(fibLookup));
           assertThat(eth1PolicyResult.getAction(), equalTo(fibLookup));
+          assertThat(
+              ((FilterStep) eth0PolicyResult.getTraceSteps().getFirst())
+                  .getDetail()
+                  .getTraceElement(),
+              equalTo(
+                  TraceElement.of(
+                      String.format(
+                          "Matched Check Point access rule 1 'Rule 1' (rule UID %s, layer UID %s)",
+                          accessRuleUid.getValue(), accessListUid.getValue()))));
           return null;
         };
 

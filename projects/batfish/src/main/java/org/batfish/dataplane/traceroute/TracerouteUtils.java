@@ -140,18 +140,17 @@ public final class TracerouteUtils {
       Map<String, IpAccessList> aclDefinitions,
       Map<String, IpSpace> namedIpSpaces,
       boolean ignoreFilters) {
-    StepAction action = StepAction.PERMITTED;
-    // check filter
-    if (!ignoreFilters) {
-      FilterResult filterResult =
-          filter.filter(currentFlow, inInterfaceName, aclDefinitions, namedIpSpaces);
-      if (filterResult.getAction() == LineAction.DENY) {
-        action = StepAction.DENIED;
-      }
+    if (ignoreFilters) {
+      return new FilterStep(
+          new FilterStepDetail(filter.getName(), filterType, inInterfaceName, currentFlow),
+          StepAction.PERMITTED);
     }
-
+    FilterResult result =
+        filter.filter(currentFlow, inInterfaceName, aclDefinitions, namedIpSpaces);
     return new FilterStep(
-        new FilterStepDetail(filter.getName(), filterType, inInterfaceName, currentFlow), action);
+        new FilterStepDetail(
+            filter.getName(), filterType, inInterfaceName, currentFlow, result.getTraceElement()),
+        result.getAction() == LineAction.DENY ? StepAction.DENIED : StepAction.PERMITTED);
   }
 
   /**

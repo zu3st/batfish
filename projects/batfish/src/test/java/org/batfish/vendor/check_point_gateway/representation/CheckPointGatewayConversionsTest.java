@@ -616,6 +616,7 @@ final class CheckPointGatewayConversionsTest {
   @Test
   void testToAclLine() {
     AtomicInteger uidGenerator = new AtomicInteger();
+    Uid layerUid = Uid.of("layer");
     Uid ruleUid = Uid.of(String.valueOf(uidGenerator.getAndIncrement()));
     Uid gatewayUid = Uid.of(String.valueOf(uidGenerator.getAndIncrement()));
     GatewayOrServer gateway =
@@ -640,6 +641,7 @@ final class CheckPointGatewayConversionsTest {
       assertThat(
           toAclLine(
               rule,
+              layerUid,
               TEST_OBJS,
               _serviceToMatchExpr,
               _addressSpaceToMatchExpr,
@@ -661,6 +663,7 @@ final class CheckPointGatewayConversionsTest {
       assertThat(
           toAclLine(
               rule,
+              layerUid,
               TEST_OBJS,
               _serviceToMatchExpr,
               _addressSpaceToMatchExpr,
@@ -683,6 +686,7 @@ final class CheckPointGatewayConversionsTest {
       assertBddsEqual(
           toAclLine(
                   rule,
+                  layerUid,
                   TEST_OBJS,
                   _serviceToMatchExpr,
                   _addressSpaceToMatchExpr,
@@ -706,6 +710,7 @@ final class CheckPointGatewayConversionsTest {
       assertBddsEqual(
           toAclLine(
                   rule,
+                  layerUid,
                   TEST_OBJS,
                   _serviceToMatchExpr,
                   _addressSpaceToMatchExpr,
