@@ -147,7 +147,8 @@ public final class PacketPolicyEvaluator {
               : FilterType.INGRESS_FILTER;
       _traceSteps.add(
           new FilterStep(
-              new FilterStep.FilterStepDetail(acl.getName(), filterType, _srcInterface, flow),
+              new FilterStep.FilterStepDetail(
+                  acl.getName(), filterType, _srcInterface, flow, filterResult.getTraceElement()),
               denied ? StepAction.DENIED : StepAction.PERMITTED));
 
       return denied ? Drop.instance() : null;

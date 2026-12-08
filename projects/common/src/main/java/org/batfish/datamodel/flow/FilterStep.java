@@ -10,6 +10,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import org.batfish.datamodel.Flow;
 import org.batfish.datamodel.FlowDisposition;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.flow.FilterStep.FilterStepDetail;
 
 /** {@link Step} to represent the checking of a filter for a {@link org.batfish.datamodel.Flow} */
@@ -43,21 +44,33 @@ public class FilterStep extends Step<FilterStepDetail> {
     private static final String PROP_TYPE = "type";
     private static final String PROP_INPUT_INTERFACE = "inputInterface";
     private static final String PROP_FLOW = "flow";
+    private static final String PROP_TRACE_ELEMENT = "traceElement";
 
     private final @Nonnull String _filter;
     private final @Nonnull FilterType _type;
     private final @Nullable String _inputInterface;
     private final @Nonnull Flow _flow;
+    private final @Nullable TraceElement _traceElement;
 
     public FilterStepDetail(
         @Nonnull String filter,
         @Nonnull FilterType type,
         @Nullable String inputInterface,
         @Nonnull Flow flow) {
+      this(filter, type, inputInterface, flow, null);
+    }
+
+    public FilterStepDetail(
+        @Nonnull String filter,
+        @Nonnull FilterType type,
+        @Nullable String inputInterface,
+        @Nonnull Flow flow,
+        @Nullable TraceElement traceElement) {
       _filter = filter;
       _type = type;
       _inputInterface = inputInterface;
       _flow = flow;
+      _traceElement = traceElement;
     }
 
     @JsonCreator
@@ -65,11 +78,12 @@ public class FilterStep extends Step<FilterStepDetail> {
         @JsonProperty(PROP_FILTER) @Nullable String filter,
         @JsonProperty(PROP_TYPE) @Nullable FilterType type,
         @JsonProperty(PROP_INPUT_INTERFACE) @Nullable String inputInterface,
-        @JsonProperty(PROP_FLOW) @Nullable Flow flow) {
+        @JsonProperty(PROP_FLOW) @Nullable Flow flow,
+        @JsonProperty(PROP_TRACE_ELEMENT) @Nullable TraceElement traceElement) {
       checkArgument(filter != null, "Missing %s", PROP_FILTER);
       checkArgument(type != null, "Missing %s", PROP_TYPE);
       checkArgument(flow != null, "Missing %s", PROP_FLOW);
-      return new FilterStepDetail(filter, type, inputInterface, flow);
+      return new FilterStepDetail(filter, type, inputInterface, flow, traceElement);
     }
 
     @JsonProperty(PROP_FILTER)
@@ -92,6 +106,11 @@ public class FilterStep extends Step<FilterStepDetail> {
       return _flow;
     }
 
+    @JsonProperty(PROP_TRACE_ELEMENT)
+    public @Nullable TraceElement getTraceElement() {
+      return _traceElement;
+    }
+
     @Override
     public boolean equals(Object o) {
       if (this == o) {
@@ -103,12 +122,13 @@ public class FilterStep extends Step<FilterStepDetail> {
       return _filter.equals(that._filter)
           && _type == that._type
           && Objects.equals(_inputInterface, that._inputInterface)
-          && _flow.equals(that._flow);
+          && _flow.equals(that._flow)
+          && Objects.equals(_traceElement, that._traceElement);
     }
 
     @Override
     public int hashCode() {
-      return Objects.hash(_filter, _type.ordinal(), _inputInterface, _flow);
+      return Objects.hash(_filter, _type.ordinal(), _inputInterface, _flow, _traceElement);
     }
   }
 

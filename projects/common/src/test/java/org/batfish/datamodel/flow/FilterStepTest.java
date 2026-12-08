@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import com.google.common.testing.EqualsTester;
 import org.batfish.common.util.BatfishObjectMapper;
 import org.batfish.datamodel.Flow;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.flow.FilterStep.FilterStepDetail;
 import org.batfish.datamodel.flow.FilterStep.FilterType;
 import org.junit.jupiter.api.Test;
@@ -14,13 +15,15 @@ import org.junit.jupiter.api.Test;
 class FilterStepTest {
   @Test
   void testJsonSerialization() {
+    TraceElement traceElement = TraceElement.of("Matched rule");
     FilterStep step =
         new FilterStep(
             new FilterStepDetail(
                 "filter",
                 FilterType.EGRESS_FILTER,
                 "iface",
-                Flow.builder().setIngressNode("node").build()),
+                Flow.builder().setIngressNode("node").build(),
+                traceElement),
             StepAction.DENIED);
 
     Step<?> clonedGenericStep = BatfishObjectMapper.clone(step, Step.class);
@@ -32,6 +35,7 @@ class FilterStepTest {
     assertThat(
         clonedStep.getDetail().getFlow(), equalTo(Flow.builder().setIngressNode("node").build()));
     assertThat(clonedStep.getDetail().getInputInterface(), equalTo("iface"));
+    assertThat(clonedStep.getDetail().getTraceElement(), equalTo(traceElement));
   }
 
   @Test

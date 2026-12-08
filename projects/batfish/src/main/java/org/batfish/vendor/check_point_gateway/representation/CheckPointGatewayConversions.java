@@ -23,6 +23,7 @@ import org.batfish.datamodel.IpAccessList;
 import org.batfish.datamodel.IpSpace;
 import org.batfish.datamodel.IpSpaceReference;
 import org.batfish.datamodel.LineAction;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.VrrpGroup;
 import org.batfish.datamodel.acl.AclLineMatchExpr;
 import org.batfish.datamodel.acl.AclLineMatchExprs;
@@ -128,6 +129,7 @@ public final class CheckPointGatewayConversions {
       if (acl instanceof AccessRule) {
         toAclLine(
                 (AccessRule) acl,
+                access.getUid(),
                 objects,
                 serviceToMatchExpr,
                 addressSpaceToMatchExpr,
@@ -141,6 +143,7 @@ public final class CheckPointGatewayConversions {
       IpAccessList accessSection =
           toIpAccessList(
               (AccessSection) acl,
+              access.getUid(),
               objects,
               serviceToMatchExpr,
               addressSpaceToMatchExpr,
@@ -156,6 +159,7 @@ public final class CheckPointGatewayConversions {
         IpAccessList.builder()
             .setName(aclName(access))
             .setSourceName(access.getName())
+            .setTraceMatchedLine(true)
             .setLines(accessLayerLines.build())
             .build();
     acls.put(accessLayer.getName(), accessLayer);
@@ -165,6 +169,7 @@ public final class CheckPointGatewayConversions {
   /** Convert the specified {@link AccessSection} into an {@link IpAccessList}. */
   private static IpAccessList toIpAccessList(
       @Nonnull AccessSection section,
+      Uid layerUid,
       Map<Uid, NamedManagementObject> objs,
       ServiceToMatchExpr serviceToMatchExpr,
       AddressSpaceToMatchExpr addressSpaceToMatchExpr,
@@ -174,11 +179,13 @@ public final class CheckPointGatewayConversions {
     return IpAccessList.builder()
         .setName(aclName(section))
         .setSourceName(section.getName())
+        .setTraceMatchedLine(true)
         .setLines(
             section.getRulebase().stream()
                 .map(r ->
                     toAclLine(
                         r,
+                        layerUid,
                         objs,
                         serviceToMatchExpr,
                         addressSpaceToMatchExpr,
@@ -197,6 +204,7 @@ public final class CheckPointGatewayConversions {
    */
   static @Nonnull Optional<AclLine> toAclLine(
       AccessRule rule,
+      Uid layerUid,
       Map<Uid, NamedManagementObject> objs,
       ServiceToMatchExpr serviceToMatchExpr,
       AddressSpaceToMatchExpr addressSpaceToMatchExpr,
@@ -211,6 +219,14 @@ public final class CheckPointGatewayConversions {
     return Optional.of(
         ExprAclLine.builder()
             .setName(rule.getName())
+            .setTraceElement(
+                TraceElement.of(
+                    String.format(
+                        "Matched Check Point access rule %d '%s' (rule UID %s, layer UID %s)",
+                        rule.getRuleNumber(),
+                        rule.getName(),
+                        rule.getUid().getValue(),
+                        layerUid.getValue())))
             .setMatchCondition(
                 toMatchExpr(
                     rule,

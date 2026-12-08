@@ -38,6 +38,7 @@ import org.batfish.datamodel.IpAccessList;
 import org.batfish.datamodel.IpSpace;
 import org.batfish.datamodel.LineAction;
 import org.batfish.datamodel.TcpFlags;
+import org.batfish.datamodel.TraceElement;
 import org.batfish.datamodel.collections.NodeInterfacePair;
 import org.batfish.datamodel.flow.EnterInputIfaceStep;
 import org.batfish.datamodel.flow.EnterInputIfaceStep.EnterInputIfaceStepDetail;
@@ -141,6 +142,7 @@ public final class TracerouteUtils {
       Map<String, IpSpace> namedIpSpaces,
       boolean ignoreFilters) {
     StepAction action = StepAction.PERMITTED;
+    TraceElement traceElement = null;
     // check filter
     if (!ignoreFilters) {
       FilterResult filterResult =
@@ -148,10 +150,13 @@ public final class TracerouteUtils {
       if (filterResult.getAction() == LineAction.DENY) {
         action = StepAction.DENIED;
       }
+      traceElement = filterResult.getTraceElement();
     }
 
     return new FilterStep(
-        new FilterStepDetail(filter.getName(), filterType, inInterfaceName, currentFlow), action);
+        new FilterStepDetail(
+            filter.getName(), filterType, inInterfaceName, currentFlow, traceElement),
+        action);
   }
 
   /**

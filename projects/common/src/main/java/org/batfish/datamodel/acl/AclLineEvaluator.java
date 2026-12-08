@@ -2,6 +2,7 @@ package org.batfish.datamodel.acl;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 import org.batfish.datamodel.AclAclLine;
@@ -12,6 +13,7 @@ import org.batfish.datamodel.Flow;
 import org.batfish.datamodel.IpAccessList;
 import org.batfish.datamodel.IpSpace;
 import org.batfish.datamodel.LineAction;
+import org.batfish.datamodel.TraceElement;
 
 /**
  * Evaluates the action of an {@link AclLine} on a given {@link Flow}. Visiting a line returns the
@@ -27,6 +29,30 @@ public class AclLineEvaluator extends Evaluator implements GenericAclLineVisitor
     super(flow, srcInterface, availableAcls, namedIpSpaces);
   }
 
+  public FilterResult filter(IpAccessList acl) {
+    List<AclLine> lines = acl.getLines();
+    for (int i = 0; i < lines.size(); i++) {
+      AclLine line = lines.get(i);
+      TraceElement traceElement = acl.getTraceMatchedLine() ? line.getTraceElement() : null;
+      if (line instanceof AclAclLine aclAclLine) {
+        FilterResult result = filterReferencedAcl(aclAclLine);
+        if (result.getMatchLine() != null) {
+          TraceElement referencedTraceElement = result.getTraceElement();
+          return new FilterResult(
+              i,
+              result.getAction(),
+              referencedTraceElement != null ? referencedTraceElement : traceElement);
+        }
+      } else {
+        LineAction action = visit(line);
+        if (action != null) {
+          return new FilterResult(i, action, traceElement);
+        }
+      }
+    }
+    return new FilterResult(null, LineAction.DENY);
+  }
+
   // Override visit in order to explicitly mark it nullable
   @Override
   public @Nullable LineAction visit(AclLine line) {
@@ -35,14 +61,17 @@ public class AclLineEvaluator extends Evaluator implements GenericAclLineVisitor
 
   @Override
   public LineAction visitAclAclLine(AclAclLine aclAclLine) {
+    FilterResult referencedAclResult = filterReferencedAcl(aclAclLine);
+    return referencedAclResult.getMatchLine() == null ? null : referencedAclResult.getAction();
+  }
+
+  private FilterResult filterReferencedAcl(AclAclLine aclAclLine) {
     IpAccessList referencedAcl =
         checkNotNull(
             _availableAcls.get(aclAclLine.getAclName()),
             "Reference to undefined IpAccessList %s",
             aclAclLine.getAclName());
-    FilterResult referencedAclResult =
-        referencedAcl.filter(_flow, _srcInterface, _availableAcls, _namedIpSpaces);
-    return referencedAclResult.getMatchLine() == null ? null : referencedAclResult.getAction();
+    return filter(referencedAcl);
   }
 
   @Override
