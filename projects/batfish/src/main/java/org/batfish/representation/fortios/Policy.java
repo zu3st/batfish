@@ -58,6 +58,36 @@ public final class Policy implements Serializable {
     return _status == null ? DEFAULT_STATUS : _status;
   }
 
+  /** When true, the policy matches traffic whose source address is NOT in srcaddr. */
+  @VisibleForTesting
+  public @Nullable Boolean getSrcaddrNegate() {
+    return _srcaddrNegate;
+  }
+
+  public boolean getSrcaddrNegateEffective() {
+    return Boolean.TRUE.equals(_srcaddrNegate);
+  }
+
+  /** When true, the policy matches traffic whose destination address is NOT in dstaddr. */
+  @VisibleForTesting
+  public @Nullable Boolean getDstaddrNegate() {
+    return _dstaddrNegate;
+  }
+
+  public boolean getDstaddrNegateEffective() {
+    return Boolean.TRUE.equals(_dstaddrNegate);
+  }
+
+  /** When true, the policy matches traffic that does NOT match any of its services. */
+  @VisibleForTesting
+  public @Nullable Boolean getServiceNegate() {
+    return _serviceNegate;
+  }
+
+  public boolean getServiceNegateEffective() {
+    return Boolean.TRUE.equals(_serviceNegate);
+  }
+
   public @Nonnull Set<String> getSrcIntf() {
     return _srcIntf;
   }
@@ -159,6 +189,18 @@ public final class Policy implements Serializable {
     _status = status;
   }
 
+  public void setSrcaddrNegate(@Nullable Boolean srcaddrNegate) {
+    _srcaddrNegate = srcaddrNegate;
+  }
+
+  public void setDstaddrNegate(@Nullable Boolean dstaddrNegate) {
+    _dstaddrNegate = dstaddrNegate;
+  }
+
+  public void setServiceNegate(@Nullable Boolean serviceNegate) {
+    _serviceNegate = serviceNegate;
+  }
+
   public Policy(String number) {
     _number = number;
     _srcIntf = new HashSet<>();
@@ -191,4 +233,7 @@ public final class Policy implements Serializable {
   private @Nullable Status _status;
   private @Nullable String _comments;
   private @Nullable Action _action;
+  private @Nullable Boolean _srcaddrNegate;
+  private @Nullable Boolean _dstaddrNegate;
+  private @Nullable Boolean _serviceNegate;
 }
