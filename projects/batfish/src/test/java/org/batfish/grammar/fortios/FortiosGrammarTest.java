@@ -361,6 +361,9 @@ final class FortiosGrammarTest {
     assertThat(ipmask.getTypeSpecificFields().getIp2(), equalTo(Ip.parse("255.255.255.0")));
     assertThat(iprange.getTypeSpecificFields().getIp1(), equalTo(Ip.parse("1.1.1.0")));
     assertThat(iprange.getTypeSpecificFields().getIp2(), equalTo(Ip.parse("1.1.1.255")));
+    assertThat(interfaceSubnet.getTypeSpecificFields().getIp1(), equalTo(Ip.parse("2.2.2.0")));
+    assertThat(
+        interfaceSubnet.getTypeSpecificFields().getIp2(), equalTo(Ip.parse("255.255.255.0")));
     assertThat(interfaceSubnet.getTypeSpecificFields().getInterface(), equalTo("port1"));
     // Configured IP is 2.2.2.2, but mask should canonicalize it to 2.0.0.2
     assertThat(wildcard.getTypeSpecificFields().getIp1(), equalTo(Ip.parse("2.0.0.2")));
@@ -551,6 +554,9 @@ final class FortiosGrammarTest {
     assertThat(ipSpaces.get("iprange").accept(_srcIpBdd), equalTo(prefix1110));
     assertThat(ipSpaces.get(longName).accept(_srcIpBdd), equalTo(prefix1110));
     assertThat(
+        ipSpaces.get("interface-subnet").accept(_srcIpBdd),
+        equalTo(Prefix.parse("2.2.2.0/24").toIpSpace().accept(_srcIpBdd)));
+    assertThat(
         ipSpaces.get("wildcard").accept(_srcIpBdd),
         equalTo(
             // Configured mask is 255.0.0.255, but in IpWildcard, the set bits mean "don't care"
@@ -564,9 +570,11 @@ final class FortiosGrammarTest {
         ipSpaces.get("iprange-default").accept(_srcIpBdd),
         equalTo(IpRange.range(Ip.ZERO, Ip.parse("1.1.1.1")).accept(_srcIpBdd)));
     assertThat(ipSpaces.get("wildcard-default").accept(_srcIpBdd), equalTo(allSrcIps));
+    // interface-subnet without a subnet defaults to 0.0.0.0/0
+    assertThat(ipSpaces.get("undefined-refs").accept(_srcIpBdd), equalTo(allSrcIps));
 
     // Unsupported types
-    Stream.of("fqdn", "dynamic", "geography", "interface-subnet", "mac", "undefined-refs")
+    Stream.of("fqdn", "dynamic", "geography", "mac")
         .forEach(t -> assertThat(ipSpaces.get(t).accept(_srcIpBdd), equalTo(_zero)));
   }
 

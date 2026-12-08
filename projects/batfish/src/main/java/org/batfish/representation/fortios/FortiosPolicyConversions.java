@@ -485,6 +485,7 @@ public final class FortiosPolicyConversions {
     }
     switch (a.getTypeEffective()) {
       case IPMASK:
+      case INTERFACE_SUBNET: // Matches its configured subnet
         Ip subnetIp = a.getTypeSpecificFields().getIp1Effective();
         Ip subnetMask = a.getTypeSpecificFields().getIp2Effective();
         // Throw if mask is invalid; such an address should not have made it through extraction
@@ -509,10 +510,6 @@ public final class FortiosPolicyConversions {
         // interprets unset bits as "don't care"
         Ip mask = a.getTypeSpecificFields().getIp2Effective().inverted();
         return IpWildcard.ipWithWildcardMask(ip, mask).toIpSpace();
-      case INTERFACE_SUBNET:
-      // TODO test what IPs this actually includes. Docs say it will:
-      //  "automatically create an address object that matches the interface subnet"
-      //  but it's unclear because it supports both "set subnet" and "set interface".
       case DYNAMIC: // Based on SDN connectors, whose addresses aren't known statically
       case FQDN: // Based on domain names
       case GEOGRAPHY: // Based on countries

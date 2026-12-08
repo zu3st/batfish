@@ -312,6 +312,16 @@ class FortiosConfigurationTest {
   }
 
   @Test
+  void testToIpSpace_interfaceSubnet() {
+    Ip ip = Ip.parse("2.2.2.0");
+    Ip mask = Ip.parse("255.255.255.0");
+    Address address = createAddressWithIps(ip, mask);
+    address.setType(Address.Type.INTERFACE_SUBNET);
+    address.getTypeSpecificFields().setInterface("port1");
+    assertConvertsWithoutWarnings(address, Prefix.create(ip, mask).toIpSpace());
+  }
+
+  @Test
   void testToIpSpace_iprangeDefault() {
     // Must set end IP
     Ip endIp = Ip.parse("1.1.1.255");
@@ -363,12 +373,7 @@ class FortiosConfigurationTest {
 
   @Test
   void testToIpSpace_unsupportedTypes() {
-    Stream.of(
-            Address.Type.INTERFACE_SUBNET,
-            Address.Type.DYNAMIC,
-            Address.Type.FQDN,
-            Address.Type.GEOGRAPHY,
-            Address.Type.MAC)
+    Stream.of(Address.Type.DYNAMIC, Address.Type.FQDN, Address.Type.GEOGRAPHY, Address.Type.MAC)
         .forEach(unsupportedType -> {
           Address address = new Address("name", new BatfishUUID(1));
           address.setType(unsupportedType);
