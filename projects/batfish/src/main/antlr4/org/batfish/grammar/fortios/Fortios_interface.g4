@@ -10,7 +10,7 @@ csi_edit: EDIT interface_name newline csie* NEXT newline;
 
 csie: csie_config | csie_set;
 
-csie_config: CONFIG csiec_secondaryip;
+csie_config: CONFIG (csiec_secondaryip | IPV6 END newline);
 
 csiec_secondaryip: SECONDARYIP newline csiecsip_edit* END newline;
 

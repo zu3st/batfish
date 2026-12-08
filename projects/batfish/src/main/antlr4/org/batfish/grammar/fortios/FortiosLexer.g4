@@ -193,6 +193,10 @@ IPMASK: 'ipmask';
 IPRANGE: 'iprange';
 IP_UPPER: 'IP';
 IPSEC: 'ipsec';
+IPV6
+:
+  'ipv6' {lastTokenType() == CONFIG}? F_Whitespace* F_Newline -> pushMode(M_IgnoredConfigBlockInner)
+;
 LOCATION: 'location';
 LOOPBACK: 'loopback';
 MAC: 'mac';
@@ -846,6 +850,8 @@ M_IgnoredConfigBlock_REST_OF_LINE: F_NonNewline* F_Newline -> more, mode(M_Ignor
 // We are on some line inside an ignored config block. Eat lines, push if we hit an inner stanza.
 mode M_IgnoredConfigBlockInner;
 
+M_IgnoredConfigBlockInner_CONFIG: 'config' F_Whitespace+ F_NonNewline* F_Newline -> more, pushMode(M_IgnoredInteriorConfigBlockInner);
+
 M_IgnoredConfigBlockInner_EDIT: 'edit' F_NonNewline* F_Newline -> more, pushMode(M_IgnoredEditBlock);
 
 M_IgnoredConfigBlockInner_SINGLE_LINE: ('set' | 'unset') F_NonNewline* F_Newline -> more;
@@ -869,6 +875,8 @@ M_IgnoredEditBlock_WS: F_Whitespace+ -> more;
 // Eat lines, push if we hit an inner stanza.
 // This is the same as M_IgnoredConfigBlockInner, except that the END token is also skipped.
 mode M_IgnoredInteriorConfigBlockInner;
+
+M_IgnoredInteriorConfigBlockInner_CONFIG: 'config' F_Whitespace+ F_NonNewline* F_Newline -> more, pushMode(M_IgnoredInteriorConfigBlockInner);
 
 M_IgnoredInteriorConfigBlockInner_EDIT: 'edit' F_NonNewline* F_Newline -> more, pushMode(M_IgnoredEditBlock);
 

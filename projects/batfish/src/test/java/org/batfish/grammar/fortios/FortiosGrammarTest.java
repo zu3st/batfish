@@ -105,6 +105,7 @@ import org.batfish.datamodel.RouteFilterList;
 import org.batfish.datamodel.SubRange;
 import org.batfish.datamodel.UniverseIpSpace;
 import org.batfish.datamodel.answers.ConvertConfigurationAnswerElement;
+import org.batfish.datamodel.answers.ParseStatus;
 import org.batfish.datamodel.bgp.AddressFamily;
 import org.batfish.datamodel.route.nh.NextHopInterface;
 import org.batfish.datamodel.routing_policy.Environment;
@@ -152,6 +153,37 @@ final class FortiosGrammarTest {
     assertThat(c.getHostname(), equalTo("ignored"));
     // Valid syntax after an ignored block is parsed (and before another one)
     assertThat(c.getAddresses(), hasKeys("Extracted Address"));
+  }
+
+  @Test
+  void testInterfaceIpv6Block() throws IOException {
+    String hostname = "interface_ipv6";
+    Batfish batfish = getBatfishForConfigurationNames(hostname);
+    Configuration c = batfish.loadConfigurations(batfish.getSnapshot()).get(hostname);
+
+    assertThat(c.getAllInterfaces().keySet(), containsInAnyOrder("port1", "vlan508"));
+    assertThat(
+        c.getAllInterfaces().get("port1").getAllAddresses(),
+        containsInAnyOrder(
+            ConcreteInterfaceAddress.parse("192.0.2.1/24"),
+            ConcreteInterfaceAddress.parse("192.0.2.2/24")));
+    assertThat(c.getAllInterfaces().get("vlan508").getEncapsulationVlan(), equalTo(508));
+    assertThat(
+        c, hasInterface("vlan508", hasAddress(ConcreteInterfaceAddress.parse("198.51.100.1/24"))));
+
+    Flow https = createFlow("port1", Ip.parse("192.0.2.10"), Ip.parse("198.51.100.10"), 443);
+    assertThat(c, hasInterface("vlan508", hasOutgoingFilter(accepts(https, "port1", c))));
+    assertThat(
+        c.getVrfs().get(computeVrfName("root", Interface.DEFAULT_VRF)).getStaticRoutes(),
+        contains(
+            org.batfish.datamodel.StaticRoute.builder()
+                .setNetwork(Prefix.parse("203.0.113.0/24"))
+                .setAdmin(StaticRoute.DEFAULT_DISTANCE)
+                .setNextHop(NextHopInterface.of("vlan508", Ip.parse("198.51.100.2")))
+                .build()));
+    assertThat(
+        batfish.loadParseVendorConfigurationAnswerElement(batfish.getSnapshot()).getParseStatus(),
+        hasEntry("configs/" + hostname, ParseStatus.PASSED));
   }
 
   @Test
