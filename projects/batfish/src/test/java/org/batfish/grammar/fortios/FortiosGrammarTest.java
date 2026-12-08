@@ -42,6 +42,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasEntry;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
@@ -2989,6 +2990,123 @@ final class FortiosGrammarTest {
     assertThat(c, hasInterface(port3, hasOutgoingFilter(rejects(p1ToP3Denied, port1, c))));
     assertThat(c, hasInterface(port3, hasOutgoingFilter(rejects(p1ToP3DeniedIndirect, port1, c))));
     assertThat(c, hasInterface(port3, hasOutgoingFilter(rejects(p2ToP3Denied, port2, c))));
+  }
+
+  @Test
+  void testPolicyNegateExtraction() throws IOException {
+    String hostname = "policy_negate";
+    Batfish batfish = getBatfishForConfigurationNames(hostname);
+    FortiosConfiguration vc =
+        (FortiosConfiguration)
+            batfish.loadVendorConfigurations(batfish.getSnapshot()).get(hostname);
+    Map<String, Policy> policies = vc.getPolicies();
+
+    assertThat(policies.get("1").getSrcaddrNegate(), equalTo(true));
+    assertThat(policies.get("2").getDstaddrNegate(), equalTo(true));
+    assertThat(policies.get("3").getServiceNegate(), equalTo(true));
+    assertThat(policies.get("4").getSrcaddrNegate(), equalTo(false));
+
+    // Defaults
+    Policy policy1 = policies.get("1");
+    assertNull(policy1.getDstaddrNegate());
+    assertNull(policy1.getServiceNegate());
+    assertFalse(policy1.getDstaddrNegateEffective());
+    assertFalse(policy1.getServiceNegateEffective());
+
+    // All negate lines are recognized: no parse warnings at all
+    assertThat(
+        batfish.loadParseVendorConfigurationAnswerElement(batfish.getSnapshot()).getWarnings(),
+        not(hasKey(hostname)));
+  }
+
+  @Test
+  void testPolicyNegateConversion() throws IOException {
+    String hostname = "policy_negate";
+    Configuration c = parseConfig(hostname);
+    int https = 443;
+    int http = 80;
+    Ip outsideBlockedNet = Ip.parse("192.0.2.10");
+    Ip insideBlockedNet = Ip.parse("192.0.2.200");
+    Ip server = Ip.parse("198.51.100.10");
+    Ip web = Ip.parse("203.0.113.10");
+    Ip otherWeb = Ip.parse("203.0.113.20");
+
+    // Policy 1: srcaddr-negate. Matches sources outside blocked_net.
+    assertThat(
+        c,
+        hasInterface(
+            "port2",
+            hasOutgoingFilter(
+                accepts(createFlow("port1", outsideBlockedNet, server, https), "port1", c))));
+    assertThat(
+        c,
+        hasInterface(
+            "port2",
+            hasOutgoingFilter(
+                rejects(createFlow("port1", insideBlockedNet, server, https), "port1", c))));
+
+    // Policy 2: dstaddr-negate. Matches destinations other than web.
+    assertThat(
+        c,
+        hasInterface(
+            "port3",
+            hasOutgoingFilter(
+                accepts(createFlow("port1", outsideBlockedNet, otherWeb, https), "port1", c))));
+    assertThat(
+        c,
+        hasInterface(
+            "port3",
+            hasOutgoingFilter(
+                rejects(createFlow("port1", outsideBlockedNet, web, https), "port1", c))));
+
+    // Policy 3: service-negate. Matches traffic that is not HTTPS.
+    assertThat(
+        c,
+        hasInterface(
+            "port3",
+            hasOutgoingFilter(accepts(createFlow("port2", server, web, http), "port2", c))));
+    assertThat(
+        c,
+        hasInterface(
+            "port3",
+            hasOutgoingFilter(rejects(createFlow("port2", server, web, https), "port2", c))));
+
+    // Policy 4: srcaddr-negate disable. Matches sources inside blocked_net.
+    assertThat(
+        c,
+        hasInterface(
+            "port1",
+            hasOutgoingFilter(
+                accepts(createFlow("port3", insideBlockedNet, web, https), "port3", c))));
+    assertThat(
+        c,
+        hasInterface(
+            "port1",
+            hasOutgoingFilter(
+                rejects(createFlow("port3", outsideBlockedNet, web, https), "port3", c))));
+  }
+
+  @Test
+  void testPolicyNegateUnsupportedAddressWarning() throws IOException {
+    String hostname = "policy_negate";
+    Batfish batfish = getBatfishForConfigurationNames(hostname);
+    Warnings warnings =
+        batfish
+            .loadConvertConfigurationAnswerElementOrReparse(batfish.getSnapshot())
+            .getWarnings()
+            .get(hostname);
+    // Only policy 5 negates a field that includes an unsupported (fqdn) address
+    assertThat(
+        warnings.getRedFlagWarnings(),
+        hasItem(
+            WarningMatchers.hasText(
+                "Policy 5 negates srcaddr, which includes unsupported addresses, so the policy"
+                    + " may match traffic the device does not")));
+    assertThat(
+        warnings.getRedFlagWarnings().stream()
+            .filter(warning -> warning.getText().contains(" negates "))
+            .count(),
+        equalTo(1L));
   }
 
   @Test

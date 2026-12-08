@@ -1,9 +1,11 @@
 package org.batfish.representation.fortios;
 
+import static com.google.common.base.MoreObjects.firstNonNull;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static org.batfish.datamodel.ExprAclLine.accepting;
 import static org.batfish.datamodel.ExprAclLine.rejecting;
+import static org.batfish.datamodel.acl.AclLineMatchExprs.FALSE;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.ORIGINATING_FROM_DEVICE;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.TRUE;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.and;
@@ -14,6 +16,7 @@ import static org.batfish.datamodel.acl.AclLineMatchExprs.matchIcmpType;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.matchIpProtocol;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.matchSrcInterface;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.matchSrcPort;
+import static org.batfish.datamodel.acl.AclLineMatchExprs.not;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.or;
 import static org.batfish.datamodel.acl.AclLineMatchExprs.permittedByAcl;
 import static org.batfish.representation.fortios.FortiosTraceElementCreators.matchPolicyTraceElement;
@@ -34,6 +37,7 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.common.collect.Streams;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -335,14 +339,89 @@ public final class FortiosPolicyConversions {
               + " converted",
           numAndName, emptyField);
     }
-    matchConjuncts.add(or(srcAddrExprs));
-    matchConjuncts.add(or(dstAddrExprs));
-    matchConjuncts.add(or(svcExprs)); // TODO confirm services should be disjoined
+    matchConjuncts.add(
+        toFieldMatchExpr(
+            srcAddrExprs, policy.getSrcaddrNegateEffective(), "Matched source address (negated)"));
+    matchConjuncts.add(
+        toFieldMatchExpr(
+            dstAddrExprs,
+            policy.getDstaddrNegateEffective(),
+            "Matched destination address (negated)"));
+    // TODO confirm services should be disjoined
+    matchConjuncts.add(
+        toFieldMatchExpr(
+            svcExprs, policy.getServiceNegateEffective(), "Matched service (negated)"));
+
+    // Negating an address field turns an unsupported member from "matches nothing" into "matches
+    // everything", so the policy may match traffic the device does not.
+    if (policy.getSrcaddrNegateEffective()
+        && hasInexactAddress(srcAddrs, addrgrpMembers, namedIpSpaces, new HashSet<>())) {
+      warnInexactNegation(numAndName, "srcaddr", w);
+    }
+    if (policy.getDstaddrNegateEffective()
+        && hasInexactAddress(dstAddrs, addrgrpMembers, namedIpSpaces, new HashSet<>())) {
+      warnInexactNegation(numAndName, "dstaddr", w);
+    }
 
     line.setMatchCondition(and(matchConjuncts.build()));
     line.setTraceElement(matchPolicyTraceElement(policy, filename));
     line.setName(numAndName);
     return Optional.of(line.build());
+  }
+
+  /**
+   * Returns the match condition for one policy field (srcaddr, dstaddr, or service), given the
+   * conditions for its converted members. A field with no converted members matches nothing, even
+   * if negated, consistent with the warning that such a policy will not match any packets.
+   */
+  private static @Nonnull AclLineMatchExpr toFieldMatchExpr(
+      List<AclLineMatchExpr> memberExprs, boolean negate, String negatedTraceElement) {
+    if (memberExprs.isEmpty()) {
+      return FALSE;
+    }
+    AclLineMatchExpr match = or(memberExprs);
+    return negate ? not(negatedTraceElement, match) : match;
+  }
+
+  /**
+   * Returns true if any of the named addresses or addrgrps (recursively) cannot be converted
+   * exactly: it was not converted, or it is an address of an unsupported type.
+   */
+  private static boolean hasInexactAddress(
+      Set<String> names,
+      Map<String, AddrgrpMember> addrgrpMembers,
+      Set<String> namedIpSpaces,
+      Set<String> visited) {
+    for (String name : names) {
+      if (!visited.add(name)) {
+        continue;
+      }
+      AddrgrpMember member = addrgrpMembers.get(name);
+      if (member == null || !namedIpSpaces.contains(name)) {
+        return true;
+      }
+      if (member instanceof Address address) {
+        if (!isSupportedAddressType(address.getTypeEffective())) {
+          return true;
+        }
+      } else if (member instanceof Addrgrp addrgrp) {
+        Set<String> groupMembers =
+            Sets.union(
+                firstNonNull(addrgrp.getMember(), ImmutableSet.of()),
+                firstNonNull(addrgrp.getExcludeMember(), ImmutableSet.of()));
+        if (hasInexactAddress(groupMembers, addrgrpMembers, namedIpSpaces, visited)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static void warnInexactNegation(String numAndName, String field, Warnings w) {
+    w.redFlagf(
+        "Policy %s negates %s, which includes unsupported addresses, so the policy may match"
+            + " traffic the device does not",
+        numAndName, field);
   }
 
   /**
@@ -474,6 +553,17 @@ public final class FortiosPolicyConversions {
       builder.thenPermitting(new IpSpaceReference(member));
     }
     return builder.build();
+  }
+
+  /**
+   * Returns true if addresses of the given type are converted to the IPs they match. Other types
+   * are converted to an empty {@link IpSpace}; see {@link #toIpSpace(Address, Warnings)}.
+   */
+  private static boolean isSupportedAddressType(Address.Type type) {
+    return switch (type) {
+      case IPMASK, INTERFACE_SUBNET, IPRANGE, WILDCARD -> true;
+      case DYNAMIC, FQDN, GEOGRAPHY, MAC -> false;
+    };
   }
 
   public static IpSpace toIpSpace(Address a, Warnings w) {
