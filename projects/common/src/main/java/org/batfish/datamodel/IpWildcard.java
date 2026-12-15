@@ -18,11 +18,10 @@ import javax.annotation.ParametersAreNonnullByDefault;
 /** An IP wildcard consisting of a IP address and a wildcard (also expressed as an IP address) */
 @ParametersAreNonnullByDefault
 public final class IpWildcard implements Serializable, Comparable<IpWildcard> {
-  // Soft values: let it be garbage collected in times of pressure.
   // Maximum size 2^20: Just some upper bound on cache size, well less than GiB.
   //   (16 bytes seems smallest possible entry (long), would be 16 MiB total).
   private static final LoadingCache<IpWildcard, IpWildcard> CACHE =
-      Caffeine.newBuilder().softValues().maximumSize(1 << 20).build(x -> x);
+      Caffeine.newBuilder().maximumSize(1 << 20).build(x -> x);
 
   private final @Nonnull Ip _ip;
   // Set bits are "don't care" bits
@@ -219,9 +218,24 @@ public final class IpWildcard implements Serializable, Comparable<IpWildcard> {
     _wildcardMask = wildcardMask;
   }
 
-  /** Cache after deserialization. */
   @Serial
-  private Object readResolve() throws ObjectStreamException {
-    return CACHE.get(this);
+  private Object writeReplace() throws ObjectStreamException {
+    return new SerializedForm(_ip, _wildcardMask);
+  }
+
+  /** Optimize serialized form and re-cache after deserialization. */
+  private static class SerializedForm implements Serializable {
+    private final int _ip;
+    private final int _wildcardMask;
+
+    SerializedForm(Ip ip, long wildcardMask) {
+      _ip = (int) ip.asLong();
+      _wildcardMask = (int) wildcardMask;
+    }
+
+    @Serial
+    private Object readResolve() throws ObjectStreamException {
+      return ipWithWildcardMask(Ip.create(_ip), Integer.toUnsignedLong(_wildcardMask));
+    }
   }
 }
