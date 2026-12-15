@@ -139,6 +139,7 @@ jobs:
             --test_output=errors \
             --test_keep_going=${{ github.event_name == 'schedule' }} -- //...
   code_cov:
+    if: github.repository != 'zu3st/batfish'
     needs:
       - get_date
     runs-on: ubuntu-latest
